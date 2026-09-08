@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ROOT_ict OS Kernel Simulator - V2</title>
+
+    <!-- Mobile Drag and Drop Polyfill for Touch Screens -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/default.css">
+    <script src="https://cdn.jsdelivr.net/npm/mobile-drag-drop@2.3.0-rc.2/index.min.js"></script>
+
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; user-select: none; }
+        body { background-color: #0b0f19; color: #f8fafc; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+        
+        /* Helper Classes */
+        .hidden { display: none !important; }
+
+        /* ========================================= */
+        /* 🔐 LOGIN SCREEN STYLES                    */
+        /* ========================================= */
+        #login-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #0b0f19; display: flex; justify-content: center; align-items: center; z-index: 200; flex-direction: column; padding: 20px; }
+        .login-card { background: #1e293b; padding: 40px; border-radius: 12px; border-top: 5px solid #2563eb; width: 100%; max-width: 550px; box-shadow: 0 15px 35px rgba(0,0,0,0.6); text-align: left; overflow-y: auto; max-height: 95vh; }
+        .brand-header-login { text-align: center; margin-bottom: 30px; }
+        .brand-header-login h2 { color: #60a5fa; font-size: 24px; margin-bottom: 8px; font-weight: 800; letter-spacing: 0.5px; }
+        .brand-header-login h2 span { color: #f43f5e; }
+        .login-subtitle { color: #94a3b8; font-size: 14px; }
+        
+        .form-group { margin-bottom: 22px; }
+        .form-group label { display: block; margin-bottom: 8px; font-weight: 600; color: #cbd5e1; font-size: 14px; }
+        .login-card input[type="text"], .login-card select { width: 100%; padding: 14px 16px; border: 1px solid #475569; border-radius: 6px; font-size: 15px; color: #f8fafc; background-color: #0f172a; transition: all 0.2s ease; appearance: none; }
+        .login-card select { background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e"); background-repeat: no-repeat; background-position: right 15px center; background-size: 16px; }
+        .login-card input[type="text"]:focus, .login-card select:focus { border-color: #3b82f6; outline: none; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2); }
+        .login-card select option:disabled { color: #64748b; font-style: italic; }
+        
+        .login-btn { width: 100%; padding: 16px; background-color: #2563eb; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 16px; font-weight: 600; margin-top: 15px; transition: all 0.2s ease; }
+        .login-btn:hover { background-color: #1d4ed8; }
+
+        .footer-credits { color: #64748b; font-size: 12px; letter-spacing: 0.5px; text-transform: uppercase; font-weight: 600; text-align: center; }
+        .footer-credits strong { color: #60a5fa; font-weight: 700; }
+        .footer-credits span { color: #e2e8f0; font-weight: 700; }
+        .footer-divider { margin: 0 10px; opacity: 0.4; }
+
+        /* ========================================= */
+        /* 🖥️ APP WORKSPACE STYLES                   */
+        /* ========================================= */
+        header { background: linear-gradient(180deg, #1e1b4b 0%, #0f172a 100%); padding: 12px 25px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #3b82f6; box-shadow: 0 4px 20px rgba(0,0,0,0.5); z-index: 50; }
+        .brand h1 { font-size: 20px; color: #60a5fa; letter-spacing: 1px; font-weight: 700; }
+        .brand span { color: #f43f5e; }
+        .moderator-tag { font-size: 11px; color: #94a3b8; margin-top: 2px; letter-spacing: 0.5px; text-transform: uppercase; }
+        
+        /* Timer Display Styles */
+        .timers-wrapper { display: flex; gap: 45px; align-items: center; } 
+        .timer-container { display: flex; flex-direction: column; align-items: flex-end; }
+        .timer-label { font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 4px; }
+        .timer-box { font-size: 20px; font-weight: bold; background: #18181b; padding: 4px 15px; border-radius: 6px; border: 1px solid #334155; font-family: monospace; min-width: 90px; text-align: center; transition: all 0.3s; }
+        
+        #q-timer { font-size: 26px; padding: 6px 20px; border-width: 2px; letter-spacing: 1px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
+        
+        /* Timer Threshold Colors */
+        .t-green { color: #34d399; border-color: #34d399; background: #18181b; }
+        .t-yellow { color: #fbbf24; border-color: #fbbf24; background: #18181b; }
+        .t-black { color: #000000 !important; border-color: #000000 !important; background: #cbd5e1 !important; }
+        .t-red { color: #f43f5e; border-color: #f43f5e; background: #18181b; animation: pulse 1s infinite; }
+        
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(244, 63, 94, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); }
+        }
+
+        /* Layout */
+        .main-container { display: flex; flex: 1; overflow: hidden; position: relative; }
+        .sidebar { width: 240px; background: #1e293b; border-right: 1px solid #334155; padding: 15px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; z-index: 10; flex-shrink: 0;}
+        .section-title { font-size: 12px; text-transform: uppercase; color: #64748b; letter-spacing: 1px; font-weight: 700; padding-bottom: 8px; border-bottom: 1px solid #334155; margin-bottom: 5px; }
+        
+        .workspace-container { flex: 1; display: flex; flex-direction: column; position: relative; overflow-y: auto;}
+        
+        /* Scenario Panel */
+        .scenario-panel { background: #1e293b; padding: 15px 25px; border-bottom: 1px solid #334155; z-index: 10; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .scenario-header { display: flex; justify-content: space-between; align-items: center; }
+        .scenario-title { color: #60a5fa; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+        .difficulty-badge { font-size: 11px; padding: 3px 8px; border-radius: 12px; font-weight: bold; background: #064e3b; color: #34d399; }
+        .scenario-text { color: #e2e8f0; font-size: 14px; line-height: 1.4; }
+        .sinhala-text { font-family: 'Iskoola Pota', 'Nirmala UI', sans-serif; color: #94a3b8; font-size: 14px; margin-top: 5px; border-top: 1px dashed #334155; padding-top: 5px; line-height: 1.4; }
+        
+        /* Canvas & Drag Drop Areas */
+        .canvas-area { flex: 1; position: relative; background-color: #0b0f19; background-image: linear-gradient(rgba(51, 65, 85, 0.2) 1px, transparent 1px), linear-gradient(90deg, rgba(51, 65, 85, 0.2) 1px, transparent 1px); background-size: 20px 20px; display: flex; justify-content: center; align-items: center; gap: 20px; padding: 20px; overflow-x: auto; overflow-y: auto;}
+        
+        .state-box { background: rgba(15, 23, 42, 0.9); border: 2px dashed #475569; border-radius: 8px; width: 200px; min-width: 180px; min-height: 320px; padding: 10px; display: flex; flex-direction: column; gap: 10px; align-items: center; transition: border-color 0.2s; box-shadow: 0 4px 15px rgba(0,0,0,0.4); }
+        .state-box.drag-over { border-color: #60a5fa; background: rgba(30, 41, 59, 0.9); }
+        .state-title { color: #94a3b8; font-size: 14px; font-weight: bold; text-transform: uppercase; margin-bottom: 5px; width: 100%; text-align: center; padding-bottom: 8px; border-bottom: 1px solid #334155; }
+        
+        /* Process Nodes */
+        .process-node { background: #0f172a; border: 1px solid #64748b; border-radius: 6px; padding: 10px; width: 100%; cursor: grab; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: transform 0.1s, border-color 0.2s; box-shadow: 0 2px 8px rgba(0,0,0,0.3); touch-action: none;}
+        .process-node:active { cursor: grabbing; transform: scale(0.98); }
+        .process-node:hover { border-color: #60a5fa; }
+        .process-id { font-size: 16px; font-weight: bold; color: #f8fafc; font-family: monospace; }
+        .process-desc { font-size: 10px; color: #94a3b8; margin-top: 3px; text-transform: uppercase; text-align: center; }
+
+        .p-running { border-color: #34d399; background: rgba(52, 211, 153, 0.1); }
+        .p-running .process-id { color: #34d399; }
+        
+        /* Bottom Bar */
+        .bottom-bar { background: #1e293b; border-top: 1px solid #334155; padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; z-index: 10; gap: 15px; flex-wrap: wrap;}
+        
+        .btn-group { display: flex; gap: 15px; }
+        .btn { padding: 10px 20px; font-weight: 600; border-radius: 4px; cursor: pointer; border: none; transition: all 0.2s; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; text-align: center;}
+        .btn-primary { background: #2563eb; color: white; }
+        .btn-primary:hover { background: #1d4ed8; }
+        .btn-secondary { background: #334155; color: white; }
+        .btn-secondary:hover { background: #475569; }
+
+        /* Notification overlay */
+        .notification { position: absolute; top: 20px; right: 20px; padding: 15px 25px; border-radius: 6px; font-weight: bold; display: none; z-index: 100; box-shadow: 0 5px 15px rgba(0,0,0,0.5); }
+        .notify-success { background: #064e3b; border: 1px solid #34d399; color: #34d399; }
+        .notify-error { background: #4c0519; border: 1px solid #f43f5e; color: #f43f5e; }
+
+        /* Modal Styling */
+        .modal-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(11, 15, 25, 0.85); display: none; justify-content: center; align-items: center; z-index: 200; backdrop-filter: blur(3px); }
+        .modal-card { background: #1e293b; border-top: 4px solid #f43f5e; padding: 30px; border-radius: 8px; width: 90%; max-width: 450px; text-align: center; box-shadow: 0 15px 40px rgba(0,0,0,0.7); }
+        .modal-buttons { display: flex; justify-content: space-between; gap: 15px; margin-top: 25px; flex-wrap: wrap;}
+        .modal-buttons .btn { flex: 1; min-width: 150px;}
+
+        /* Final & Download Screen */
+        #final-screen { display: none; flex-direction: column; justify-content: center; align-items: center; flex: 1; background: #0f172a; text-align: center; gap: 20px; height: 100%; width: 100%; padding: 20px; overflow-y: auto;}
+        .success-icon { font-size: 70px; color: #34d399; background: rgba(52, 211, 153, 0.1); width: 120px; height: 120px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+        
+        #user-info-display { background: #1e293b; padding: 20px 30px; border-radius: 8px; font-size: 15px; color: #cbd5e1; text-align: center; border: 1px solid #334155; line-height: 1.8; margin-bottom: 10px; box-shadow: 0 5px 15px rgba(0,0,0,0.3); }
+        #user-info-display strong { color: #f8fafc; }
+
+        /* Download Loader Animation */
+        .download-loader { border: 4px solid rgba(255,255,255,0.1); border-top: 4px solid #3b82f6; border-radius: 50%; width: 60px; height: 60px; animation: spin 1s linear infinite; margin: 0 auto 20px auto; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* WhatsApp Instruction Box */
+        .whatsapp-box { background: rgba(37, 211, 102, 0.1); border: 2px dashed #25D366; color: #e2e8f0; padding: 20px; border-radius: 8px; margin-top: 15px; text-align: center; box-shadow: 0 5px 15px rgba(37, 211, 102, 0.15); max-width: 500px; width: 100%; }
+        .whatsapp-number { font-size: 32px; font-weight: 800; color: #25D366; margin: 10px 0; letter-spacing: 2px; }
+
+        /* ========================================= */
+        /* 📱 RESPONSIVE MEDIA QUERIES               */
+        /* ========================================= */
+        @media (max-width: 1024px) {
+            body { height: auto; min-height: 100vh; overflow-y: auto; }
+            .main-container { flex-direction: column; overflow: visible; }
+            .sidebar { width: 100%; border-right: none; border-bottom: 1px solid #334155; overflow-y: visible; max-height: 200px; }
+            .workspace-container { overflow-y: visible; }
+            .canvas-area { padding: 20px 10px; flex-wrap: wrap; justify-content: flex-start;}
+            .bottom-bar { flex-direction: column-reverse; text-align: center; justify-content: center; }
+            .footer-credits { margin-top: 10px; }
+            .state-box { min-height: 250px;}
+        }
+
+        @media (max-width: 768px) {
+            header { flex-direction: column; align-items: flex-start; gap: 15px; padding: 15px; }
+            .timers-wrapper { width: 100%; justify-content: space-between; gap: 10px; }
+            .timer-container { align-items: flex-start; }
+            .timer-box { font-size: 16px; padding: 4px 10px; min-width: 75px; }
+            #q-timer { font-size: 20px; padding: 4px 15px; }
+            
+            .scenario-header { flex-direction: column; align-items: flex-start; gap: 10px; }
+            .btn-group { width: 100%; flex-direction: column; }
+            .btn-group .btn { width: 100%; margin: 0 !important;}
+            
+            .footer-divider { display: block; margin: 5px 0; opacity: 0; }
+            .whatsapp-number { font-size: 26px; }
+            
+            .canvas-area { gap: 10px;}
+            .state-box { width: 45%; min-width: 140px; padding: 5px;}
+        }
+
+        @media (max-width: 480px) {
+            .notification { top: 10px; right: 10px; left: 10px; text-align: center; }
+            .login-card { padding: 25px 20px; }
+            .state-box { width: 100%; min-height: 150px;}
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 1. LOGIN SCREEN -->
+    <div id="login-overlay">
+        <div class="login-card">
+            <div class="brand-header-login">
+                <h2>ROOT_<span>ict</span> OS Simulator</h2>
+                <div class="login-subtitle">Please enter your details to access the examination portal</div>
+            </div>
+            
+            <div class="form-group">
+                <label for="student-name">Full Name</label>
+                <input type="text" id="student-name" placeholder="Enter your full name" required>
+            </div>
+
+            <div class="form-group">
+                <label for="academic-year">Academic Year</label>
+                <select id="academic-year" required>
+                    <option value="" disabled selected>Select Academic Year</option>
+                    <option value="2026" disabled>2026 (Batch Completed)</option>
+                    <option value="2027">2027</option>
+                    <option value="2028" disabled>2028 (Registration Not Yet Open)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="batch">Batch</label>
+                <select id="batch" required>
+                    <option value="" disabled selected>Select Batch</option>
+                    <option value="March">March Batch</option>
+                    <option value="June">June Batch</option>
+                    <option value="August">August Batch</option>
+                    <option value="September" disabled>September Batch (September 5th intake)</option>
+                    <option value="Octomber" disabled>Octomber Batch (Pending)</option>
+                    <option value="November" disabled>November Batch (Pending)</option>
+                    <option value="January" disabled>January Batch (Pending)</option>
+                    <option value="Feb" disabled>February Batch (Pending)</option>
+                    <option value="Rapid Revision" disabled>Rapid Revision course (Pending)</option>
+                    <option value="Rank" disabled>Rank course (Pending)</option>
+                </select>
+            </div>
+
+            <button class="login-btn" onclick="startSimulator()">Begin Examination</button>
+
+            <div class="footer-credits" style="margin-top: 30px;">
+                Powered by <strong>ROOTICT.LK</strong><br>
+                Developed by <span>Himanka Dodangoda</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. HEADER WITH TIMERS -->
+    <header id="main-header" class="hidden">
+        <div class="brand-container">
+            <div class="brand"><h1>ROOT_<span>ict</span> OS Kernel Simulator</h1></div>
+            <div class="moderator-tag">Process State Management Module</div>
+        </div>
+        
+        <div class="timers-wrapper">
+            <div class="timer-container">
+                <div class="timer-label" style="color: #60a5fa;">Question Time</div>
+                <div class="timer-box t-green" id="q-timer">00:00</div>
+            </div>
+            <div class="timer-container">
+                <div class="timer-label">Total Exam Time</div>
+                <div class="timer-box t-green" id="total-timer">60:00</div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 3. MAIN WORKSPACE -->
+    <div class="main-container hidden" id="app-workspace">
+        <div class="sidebar" id="queue-new" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="dragLeave(event)">
+            <div class="section-title">New (Pool)</div>
+            <!-- Processes inject here dynamically -->
+        </div>
+
+        <div class="workspace-container">
+            <div id="notification-area" class="notification">Message</div>
+            
+            <div class="scenario-panel">
+                <div class="scenario-header">
+                    <div class="scenario-title" id="current-question-num">Question 1 / 20</div>
+                    <div class="difficulty-badge diff-basic" id="diff-badge">2 Processes</div>
+                </div>
+                <div class="scenario-text" id="eng-desc">Loading...</div>
+                <div class="sinhala-text" id="sin-desc">Loading...</div>
+            </div>
+
+            <div class="canvas-area">
+                <div class="state-box" id="queue-ready" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="dragLeave(event)">
+                    <div class="state-title" style="color: #fbbf24;">Ready Queue</div>
+                </div>
+
+                <div class="state-box" id="queue-running" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="dragLeave(event)">
+                    <div class="state-title" style="color: #34d399;">Running (CPU)</div>
+                </div>
+
+                <div class="state-box" id="queue-blocked" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="dragLeave(event)">
+                    <div class="state-title" style="color: #f43f5e;">Blocked / Waiting</div>
+                </div>
+                
+                <div class="state-box" id="queue-terminated" ondrop="drop(event)" ondragover="allowDrop(event)" ondragleave="dragLeave(event)">
+                    <div class="state-title" style="color: #94a3b8;">Terminated</div>
+                </div>
+            </div>
+
+            <div class="bottom-bar">
+                <div class="footer-credits">
+                    Powered by <strong>ROOTICT.LK</strong> <span class="footer-divider">|</span> Developed by <span>Himanka Dodangoda</span>
+                </div>
+                <div class="btn-group">
+                    <button class="btn btn-secondary" onclick="loadScenario(currentIdx)">Reset</button>
+                    <button class="btn btn-primary" onclick="submitOSStates()">Submit OS States</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div class="modal-overlay" id="confirm-modal">
+        <div class="modal-card">
+            <h3 style="color: #f8fafc; margin-bottom: 15px; font-size: 20px; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f43f5e" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                Incorrect Arrangement
+            </h3>
+            <p style="color: #cbd5e1; font-size: 14px; line-height: 1.5;">Your process states do not match the expected OS behavior for this scenario.</p>
+            <p style="color: #94a3b8; font-size: 13px; line-height: 1.5; margin-top: 5px;">Are you sure you want to skip to the next question?</p>
+            <div class="modal-buttons">
+                <button class="btn btn-secondary" onclick="closeModal()">No, Let me fix it</button>
+                <button class="btn btn-primary" style="background:#e11d48;" onclick="skipToNext()">Yes, Skip Question</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Final & Download Screen -->
+    <div id="final-screen">
+        
+        <!-- Downloading State -->
+        <div id="downloading-state">
+            <div class="download-loader"></div>
+            <h2 style="color:#f8fafc; font-size:24px; margin-bottom: 10px;">Compiling Results...</h2>
+            <p style="color:#94a3b8; font-size:15px;">Downloading your answer sheet. Please wait.</p>
+        </div>
+
+        <!-- Success & WhatsApp State -->
+        <div id="success-state" class="hidden" style="width: 100%; max-width: 600px;">
+            <div class="success-icon"><svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg></div>
+            <h2 style="color:#f8fafc; font-size:32px; margin-bottom: 5px;">Kernel Mastered!</h2>
+            <p style="color:#94a3b8; font-size:16px; line-height: 1.5; margin-bottom: 20px;">Your answers have been securely downloaded to your device.</p>
+            
+            <div id="user-info-display"></div>
+            
+            <div class="whatsapp-box">
+                <div style="font-size: 13px; text-transform: uppercase; color: #25D366; font-weight: 800; letter-spacing: 1px;">Action Required</div>
+                <p style="margin-top: 10px; font-size: 15px;">Please send your downloaded JSON file via WhatsApp to:</p>
+                <div class="whatsapp-number">0740568062</div>
+                <p style="font-size: 13px; color: #94a3b8; margin-top: 5px;">* Clearly mention your <strong>Name</strong> and <strong>Batch</strong> in the message.</p>
+            </div>
+
+            <button class="btn btn-primary" onclick="location.reload()" style="margin-top:25px; font-size: 15px; padding: 12px 30px;">Restart Assessment</button>
+        </div>
+    </div>
+
+    <script>
+        // --- INITIALIZE TOUCH DRAG & DROP POLYFILL ---
+        MobileDragDrop.polyfill({
+            holdToDrag: 200 // Hold the block for 200ms to start dragging
+        });
+        window.addEventListener('touchmove', function() {}, {passive: false});
+
+        // Data for 20 Scenarios (Combined from original code)
+        const scenarios = [
+            // --- 2 PROCESSES (Q1 - Q3) ---
+            { 
+                id: 1, diff: "2 Processes",
+                eng: "Process <strong>P1</strong> is currently executing. Suddenly, it requests to read data from the hard disk (I/O Request).",
+                sin: "දැනට <strong>P1</strong> ධාවනය වේ. එය හදිසියේ දෘඪ තැටියෙන් (Hard Disk) දත්ත කියවීමට I/O ඉල්ලීමක් කරයි.",
+                processes: [ {id: 'P1', name: 'Word', start: 'queue-running'}, {id: 'P2', name: 'Browser', start: 'queue-ready'} ],
+                expected: { 'P1': 'queue-blocked', 'P2': 'queue-running' }
+            },
+            { 
+                id: 2, diff: "2 Processes",
+                eng: "<strong>P1</strong> has finished its background I/O operations.",
+                sin: "<strong>P1</strong> හි I/O කාර්යයන් දැන් අවසන් වී ඇත.",
+                processes: [ {id: 'P1', name: 'Word', start: 'queue-blocked'}, {id: 'P2', name: 'Browser', start: 'queue-running'} ],
+                expected: { 'P1': 'queue-ready', 'P2': 'queue-running' }
+            },
+            { 
+                id: 3, diff: "2 Processes",
+                eng: "<strong>P1</strong>'s allocated CPU time slice (Time Quantum) expires.",
+                sin: "<strong>P1</strong> ට ලබා දී ඇති ධාවන කාලය (Time Quantum) අවසන් වේ.",
+                processes: [ {id: 'P1', name: 'Word', start: 'queue-running'}, {id: 'P2', name: 'Browser', start: 'queue-ready'} ],
+                expected: { 'P1': 'queue-ready', 'P2': 'queue-running' }
+            },
+            
+            // --- 3 PROCESSES (Q4 - Q6) ---
+            { 
+                id: 4, diff: "3 Processes",
+                eng: "<strong>P1</strong> completely finishes its execution and exits.",
+                sin: "<strong>P1</strong> සියළු කාර්යයන් අවසන් කර ඉවත් වේ (Terminates).",
+                processes: [ {id: 'P1', name: 'App A', start: 'queue-running'}, {id: 'P2', name: 'App B', start: 'queue-ready'}, {id: 'P3', name: 'App C', start: 'queue-blocked'} ],
+                expected: { 'P1': 'queue-terminated', 'P2': 'queue-running', 'P3': 'queue-blocked' }
+            },
+            { 
+                id: 5, diff: "3 Processes",
+                eng: "<strong>P2</strong> finishes its I/O. Simultaneously, <strong>P1</strong>'s allocated time slice expires.",
+                sin: "<strong>P2</strong> හි I/O අවසන් වේ. ඒ සමගම <strong>P1</strong> හි ධාවන කාලය (Time slice) අවසන් වේ.",
+                processes: [ {id: 'P1', name: 'App A', start: 'queue-running'}, {id: 'P2', name: 'App B', start: 'queue-blocked'}, {id: 'P3', name: 'App C', start: 'queue-ready'} ],
+                expected: { 'P1': 'queue-ready', 'P2': 'queue-ready', 'P3': 'queue-running' }
+            },
+            { 
+                id: 6, diff: "3 Processes",
+                eng: "<strong>P2</strong> requests the printer (I/O operation).",
+                sin: "<strong>P2</strong> මුද්‍රණ යන්ත්‍රය (Printer) භාවිතා කිරීම සඳහා I/O ඉල්ලීමක් කරයි.",
+                processes: [ {id: 'P1', name: 'App A', start: 'queue-blocked'}, {id: 'P2', name: 'App B', start: 'queue-running'}, {id: 'P3', name: 'App C', start: 'queue-ready'} ],
+                expected: { 'P1': 'queue-blocked', 'P2': 'queue-blocked', 'P3': 'queue-running' }
+            },
+
+            // --- 4 PROCESSES (Q7 - Q10) ---
+            { 
+                id: 7, diff: "4 Processes",
+                eng: "<strong>P3</strong> completes its execution. Meanwhile, <strong>P1</strong> finally receives its requested I/O data.",
+                sin: "<strong>P3</strong> සිය කාර්යයන් අවසන් කරයි. ඒ අතරතුර <strong>P1</strong> ට අවශ්‍ය I/O දත්ත ලැබී ඇත.",
+                processes: [ {id: 'P1', name: 'Sys 1', start: 'queue-blocked'}, {id: 'P2', name: 'Sys 2', start: 'queue-blocked'}, {id: 'P3', name: 'Sys 3', start: 'queue-running'}, {id: 'P4', name: 'Sys 4', start: 'queue-ready'} ],
+                expected: { 'P1': 'queue-ready', 'P2': 'queue-blocked', 'P3': 'queue-terminated', 'P4': 'queue-running' }
+            },
+            { 
+                id: 8, diff: "4 Processes (SJF)",
+                eng: "The OS uses Preemptive Shortest Job First (SJF) scheduling. <strong>P1</strong>'s current execution is interrupted. The execution time of <strong>P3</strong> is greater than <strong>P2</strong>.",
+                sin: "මෙම පද්ධතිය SJF (Shortest Job First) ක්‍රමය භාවිතා කරයි. <strong>P1</strong> හි ධාවනය අතරමග නවතී. <strong>P3</strong> හි ධාවන කාලය (Execution time) <strong>P2</strong> ට වඩා වැඩිය.",
+                processes: [ {id: 'P1', name: 'Sys 1', start: 'queue-running'}, {id: 'P2', name: 'Sys 2', start: 'queue-ready'}, {id: 'P3', name: 'Sys 3', start: 'queue-ready'}, {id: 'P4', name: 'Sys 4', start: 'queue-terminated'} ],
+                expected: { 'P1': 'queue-ready', 'P2': 'queue-running', 'P3': 'queue-ready', 'P4': 'queue-terminated' }
+            },
+            { 
+                id: 9, diff: "4 Processes",
+                eng: "<strong>P2</strong> requests an I/O operation. Both <strong>P3</strong> and <strong>P4</strong> finish their I/O operations.",
+                sin: "<strong>P2</strong> I/O ඉල්ලීමක් කරයි. <strong>P3</strong> සහ <strong>P4</strong> යන දෙකෙහිම I/O අවසන් වේ.",
+                processes: [ {id: 'P1', name: 'Sys 1', start: 'queue-ready'}, {id: 'P2', name: 'Sys 2', start: 'queue-running'}, {id: 'P3', name: 'Sys 3', start: 'queue-blocked'}, {id: 'P4', name: 'Sys 4', start: 'queue-blocked'} ],
+                expected: { 'P1': 'queue-running', 'P2': 'queue-blocked', 'P3': 'queue-ready', 'P4': 'queue-ready' }
+            },
+            { 
+                id: 10, diff: "4 Processes",
+                eng: "A new process <strong>P4</strong> is admitted from the Pool. <strong>P2</strong>'s time slice expires.",
+                sin: "නව <strong>P4</strong> ක්‍රියාවලිය Pool එකෙන් ඇතුල් කෙරේ. <strong>P2</strong> හි කාලය අවසන් වේ.",
+                processes: [ {id: 'P1', name: 'Sys 1', start: 'queue-terminated'}, {id: 'P2', name: 'Sys 2', start: 'queue-running'}, {id: 'P3', name: 'Sys 3', start: 'queue-ready'}, {id: 'P4', name: 'Sys 4', start: 'queue-new'} ],
+                expected: { 'P1': 'queue-terminated', 'P2': 'queue-ready', 'P3': 'queue-running', 'P4': 'queue-ready' }
+            },
+            
+            // --- CONTEXT SWITCHING & PCB (Q11 - Q15) ---
+            { 
+                id: 11, diff: "PCB Context Save/Load",
+                eng: "A hardware interrupt occurs. The OS preempts the CPU, saves the current context of <strong>P1</strong> into <strong>PCB1</strong>, and then loads the context from <strong>PCB2</strong> to resume its execution.",
+                sin: "දෘඪාංග බාධාවක් (Hardware interrupt) ඇතිවේ. OS මගින් CPU හි ක්‍රියාකාරිත්වය නවත්වා, <strong>P1</strong> හි වත්මන් තත්ත්වය (Context) <strong>PCB1</strong> හි සුරකියි (Save context). ඉන්පසු <strong>PCB2</strong> හි ඇති තොරතුරු කියවා (Load) අදාළ ක්‍රියාවලිය නැවත ආරම්භ කරයි.",
+                processes: [ {id: 'P1', name: 'Word', start: 'queue-running'}, {id: 'P2', name: 'Browser', start: 'queue-ready'} ],
+                expected: { 'P1': 'queue-ready', 'P2': 'queue-running' }
+            },
+            { 
+                id: 12, diff: "PCB State Update",
+                eng: "<strong>P2</strong> requires to read a file from the disk. It makes a system call, and the OS updates the state field in <strong>PCB2</strong> to 'Waiting'. The dispatcher then loads the context of <strong>P3</strong>.",
+                sin: "<strong>P2</strong> ට තැටියෙන් ගොනුවක් (file) කියවීම අවශ්‍ය වේ. එය System call එකක් සිදු කරන අතර, OS මගින් <strong>PCB2</strong> හි State එක 'Waiting' ලෙස යාවත්කාලීන කරයි. ඉන්පසු Dispatcher මගින් <strong>P3</strong> හි PCB තොරතුරු load කරයි.",
+                processes: [ {id: 'P1', name: 'App A', start: 'queue-ready'}, {id: 'P2', name: 'App B', start: 'queue-running'}, {id: 'P3', name: 'App C', start: 'queue-ready'} ],
+                expected: { 'P1': 'queue-ready', 'P2': 'queue-blocked', 'P3': 'queue-running' }
+            },
+            { 
+                id: 13, diff: "PCB Creation",
+                eng: "The user opens a new application, <strong>P4</strong>. The OS allocates memory, creates a new Process Control Block (<strong>PCB4</strong>), initializes the program counter, and places the process in the primary memory queue.",
+                sin: "පරිශීලකයා නව යෙදුමක් (<strong>P4</strong>) විවෘත කරයි. OS මගින් ඊට මතකය වෙන් කර, නව <strong>PCB4</strong> නිර්මාණය කොට (Create PCB), එය ප්‍රධාන මතකයේ (Primary memory) පෝලිමට එක් කරයි.",
+                processes: [ {id: 'P1', name: 'Sys 1', start: 'queue-running'}, {id: 'P4', name: 'New App', start: 'queue-new'} ],
+                expected: { 'P1': 'queue-running', 'P4': 'queue-ready' }
+            },
+            { 
+                id: 14, diff: "PCB Destruction",
+                eng: "<strong>P3</strong> executes its final logical instruction. The OS deallocates its resources and destroys <strong>PCB3</strong>. Meanwhile, the context of <strong>P1</strong> is loaded into the CPU registers.",
+                sin: "<strong>P3</strong> එහි අවසන් උපදෙස (instruction) ක්‍රියාත්මක කරයි. OS මගින් එහි සම්පත් නිදහස් කර <strong>PCB3</strong> ඩේටාබේස් එකෙන් ඉවත් කරයි (Destroy PCB). මේ අතරතුර <strong>P1</strong> හි context එක CPU registers වෙත load කරයි.",
+                processes: [ {id: 'P1', name: 'App A', start: 'queue-ready'}, {id: 'P2', name: 'App B', start: 'queue-blocked'}, {id: 'P3', name: 'App C', start: 'queue-running'} ],
+                expected: { 'P1': 'queue-running', 'P2': 'queue-blocked', 'P3': 'queue-terminated' }
+            },
+            { 
+                id: 15, diff: "PCB Priority Preemption",
+                eng: "<strong>P1</strong>'s PCB indicates a Scheduling Priority of 5. A newly admitted process, <strong>P2</strong>, has a PCB Priority of 1 (Highest). The OS is strictly using Preemptive Priority Scheduling.",
+                sin: "<strong>P1</strong> හි PCB හි ප්‍රමුඛතාවය (Priority) 5 ලෙස සඳහන් වේ. අලුතින් Ready queue වෙත පැමිණි <strong>P2</strong> හි PCB හි ප්‍රමුඛතාවය 1 (ඉහළම) වේ. OS මගින් Preemptive Priority Scheduling ක්‍රමය දැඩිව භාවිතා කරයි.",
+                processes: [ {id: 'P1', name: 'Job 1', start: 'queue-running'}, {id: 'P2', name: 'Job 2', start: 'queue-ready'} ],
+                expected: { 'P1': 'queue-ready', 'P2': 'queue-running' }
+            },
+            
+            // --- ADVANCED PCB & MULTIPLE PROCESSES (Q16 - Q20) ---
+            { 
+                id: 16, diff: "5 Processes (Preemption)",
+                eng: "<strong>P2</strong>'s disk read operation completes. The OS uses Preemptive Priority Scheduling. The PCB of <strong>P2</strong> contains a higher priority value than the currently executing process, <strong>P1</strong>.",
+                sin: "<strong>P2</strong> හි දෘඪ තැටි කියවීමේ (Disk read) කාර්යය අවසන් වේ. පද්ධතිය Preemptive Priority Scheduling භාවිතා කරයි. <strong>P2</strong> හි PCB ප්‍රමුඛතාවය (Priority), දැනට ධාවනය වන <strong>P1</strong> ට වඩා ඉහළ අගයක් ගනී.",
+                processes: [ 
+                    {id: 'P1', name: 'Task 1', start: 'queue-running'}, 
+                    {id: 'P2', name: 'Task 2', start: 'queue-blocked'}, 
+                    {id: 'P3', name: 'Task 3', start: 'queue-ready'},
+                    {id: 'P4', name: 'Task 4', start: 'queue-ready'},
+                    {id: 'P5', name: 'Task 5', start: 'queue-blocked'}
+                ],
+                expected: { 'P1': 'queue-ready', 'P2': 'queue-running', 'P3': 'queue-ready', 'P4': 'queue-ready', 'P5': 'queue-blocked' }
+            },
+            { 
+                id: 17, diff: "6 Processes (Multi-Event)",
+                eng: "<strong>P1</strong> requests a printer (I/O). Simultaneously, a new process <strong>P6</strong>'s PCB is fully initialized and admitted to memory. The dispatcher loads the context of <strong>P2</strong>.",
+                sin: "<strong>P1</strong> මුද්‍රණ යන්ත්‍රයක් (Printer) ඉල්ලයි (I/O). ඒ සමගම, නව <strong>P6</strong> ක්‍රියාවලියේ PCB නිර්මාණය කර ප්‍රධාන මතකයට ඇතුළත් කරයි. Dispatcher මගින් <strong>P2</strong> හි context එක load කරයි.",
+                processes: [ 
+                    {id: 'P1', name: 'App 1', start: 'queue-running'}, 
+                    {id: 'P2', name: 'App 2', start: 'queue-ready'}, 
+                    {id: 'P3', name: 'App 3', start: 'queue-blocked'},
+                    {id: 'P4', name: 'App 4', start: 'queue-terminated'},
+                    {id: 'P5', name: 'App 5', start: 'queue-blocked'},
+                    {id: 'P6', name: 'App 6', start: 'queue-new'}
+                ],
+                expected: { 'P1': 'queue-blocked', 'P2': 'queue-running', 'P3': 'queue-blocked', 'P4': 'queue-terminated', 'P5': 'queue-blocked', 'P6': 'queue-ready' }
+            },
+            { 
+                id: 18, diff: "7 Processes (Massive Ready)",
+                eng: "<strong>P1</strong> executes its <code>exit()</code> system call, causing its PCB to be destroyed. A hardware interrupt signals that both <strong>P2</strong> and <strong>P5</strong> have received their requested I/O data. The Scheduler picks <strong>P4</strong>.",
+                sin: "<strong>P1</strong> එහි <code>exit()</code> system call එක ක්‍රියාත්මක කරන අතර එහි PCB විනාශ (Destroy) කෙරේ. දෘඪාංග බාධාවක් (Hardware interrupt) මගින් <strong>P2</strong> සහ <strong>P5</strong> යන දෙකෙහිම I/O දත්ත ලැබී ඇති බව දන්වයි. Scheduler මගින් <strong>P4</strong> තෝරාගනී.",
+                processes: [ 
+                    {id: 'P1', name: 'Sys A', start: 'queue-running'}, 
+                    {id: 'P2', name: 'Sys B', start: 'queue-blocked'}, 
+                    {id: 'P3', name: 'Sys C', start: 'queue-blocked'},
+                    {id: 'P4', name: 'Sys D', start: 'queue-ready'},
+                    {id: 'P5', name: 'Sys E', start: 'queue-blocked'},
+                    {id: 'P6', name: 'Sys F', start: 'queue-ready'},
+                    {id: 'P7', name: 'Sys G', start: 'queue-ready'}
+                ],
+                expected: { 'P1': 'queue-terminated', 'P2': 'queue-ready', 'P3': 'queue-blocked', 'P4': 'queue-running', 'P5': 'queue-ready', 'P6': 'queue-ready', 'P7': 'queue-ready' }
+            },
+            { 
+                id: 19, diff: "8 Proc (Very Hard)",
+                eng: "OS uses SRTF (Shortest Remaining Time First) scheduling. <strong>P1</strong> terminates. <strong>P8</strong> is admitted to memory. <strong>P5</strong> finishes its I/O operation. <strong>P5</strong>'s PCB shows a shorter remaining execution time than all other processes in the Ready Queue.",
+                sin: "පද්ධතිය SRTF ක්‍රමය භාවිතා කරයි. <strong>P1</strong> අවසන් වේ. <strong>P8</strong> මතකයට ඇතුළත් කෙරේ. <strong>P5</strong> හි I/O අවසන් වේ. <strong>P5</strong> හි PCB හි ඉතිරි ධාවන කාලය (Remaining time), Ready Queue හි ඇති අනෙකුත් සියලුම ක්‍රියාවලීන්ට වඩා අඩුය.",
+                processes: [ 
+                    {id: 'P1', name: 'Job 1', start: 'queue-running'}, 
+                    {id: 'P2', name: 'Job 2', start: 'queue-ready'}, 
+                    {id: 'P3', name: 'Job 3', start: 'queue-ready'},
+                    {id: 'P4', name: 'Job 4', start: 'queue-ready'},
+                    {id: 'P5', name: 'Job 5', start: 'queue-blocked'},
+                    {id: 'P6', name: 'Job 6', start: 'queue-blocked'},
+                    {id: 'P7', name: 'Job 7', start: 'queue-blocked'},
+                    {id: 'P8', name: 'Job 8', start: 'queue-new'}
+                ],
+                expected: { 'P1': 'queue-terminated', 'P2': 'queue-ready', 'P3': 'queue-ready', 'P4': 'queue-ready', 'P5': 'queue-running', 'P6': 'queue-blocked', 'P7': 'queue-blocked', 'P8': 'queue-ready' }
+            },
+            { 
+                id: 20, diff: "8 Proc (Very Hard)",
+                eng: "Round Robin Scheduling. <strong>P3</strong>'s time quantum expires, and its context is saved. A DMA interrupt signals that <strong>P1</strong>, <strong>P6</strong>, and <strong>P7</strong> have all finished their disk transfers. The dispatcher loads the context of the next process, <strong>P4</strong>.",
+                sin: "Round Robin ක්‍රමය. <strong>P3</strong> හි කාල ප්‍රමාණකය (Time quantum) අවසන් වී එහි context එක save කෙරේ. DMA බාධාවක් මගින් <strong>P1</strong>, <strong>P6</strong> සහ <strong>P7</strong> යන සියල්ලේම දෘඪ තැටි කාර්යයන් අවසන් බව දන්වයි. Dispatcher මගින් ඊළඟට ඇති <strong>P4</strong> හි context එක load කරයි.",
+                processes: [ 
+                    {id: 'P1', name: 'Thread 1', start: 'queue-blocked'}, 
+                    {id: 'P2', name: 'Thread 2', start: 'queue-blocked'}, 
+                    {id: 'P3', name: 'Thread 3', start: 'queue-running'},
+                    {id: 'P4', name: 'Thread 4', start: 'queue-ready'},
+                    {id: 'P5', name: 'Thread 5', start: 'queue-ready'},
+                    {id: 'P6', name: 'Thread 6', start: 'queue-blocked'},
+                    {id: 'P7', name: 'Thread 7', start: 'queue-blocked'},
+                    {id: 'P8', name: 'Thread 8', start: 'queue-ready'}
+                ],
+                expected: { 'P1': 'queue-ready', 'P2': 'queue-blocked', 'P3': 'queue-ready', 'P4': 'queue-running', 'P5': 'queue-ready', 'P6': 'queue-ready', 'P7': 'queue-ready', 'P8': 'queue-ready' }
+            }
+        ];
+
+        let currentIdx = 0;
+        let currentScenario = null;
+        
+        // --- USER INFO & TRACKING VARIABLES ---
+        let userName = "";
+        let userBatch = "";
+        let userYear = "";
+        let studentAnswers = []; 
+
+        // --- TIMER VARIABLES ---
+        let totalTimeLeft = 60 * 60; // 60 Minutes Total for 20 questions
+        let qTimeLeft = 0;
+        let qTimeTotal = 3 * 60; // 3 Minutes per question
+        let globalTimerInterval = null;
+
+        // --- USER LOGIN LOGIC ---
+        function startSimulator() {
+            userName = document.getElementById("student-name").value.trim();
+            userYear = document.getElementById("academic-year").value;
+            userBatch = document.getElementById("batch").value;
+
+            if (!userName || !userBatch || !userYear) {
+                alert("Please fill all the details (Name, Academic Year, and Batch) before starting!"); 
+                return;
+            }
+
+            // Hide login, show workspace and header
+            document.getElementById("login-overlay").classList.add("hidden");
+            document.getElementById("main-header").classList.remove("hidden");
+            document.getElementById("app-workspace").classList.remove("hidden");
+            
+            // Initialize App
+            loadScenario(currentIdx);
+            startTimers();
+        }
+
+        // --- TIMER LOGIC ---
+        function startTimers() {
+            if (globalTimerInterval) clearInterval(globalTimerInterval);
+            
+            globalTimerInterval = setInterval(() => {
+                if (totalTimeLeft > 0) totalTimeLeft--;
+                if (qTimeLeft > 0) qTimeLeft--; 
+                
+                updateTimerDisplays();
+            }, 1000);
+        }
+
+        function updateTimerDisplays() {
+            let tMin = Math.floor(totalTimeLeft / 60);
+            let tSec = totalTimeLeft % 60;
+            let tBox = document.getElementById('total-timer');
+            tBox.innerText = `${tMin.toString().padStart(2, '0')}:${tSec.toString().padStart(2, '0')}`;
+            
+            if (totalTimeLeft > 40 * 60) tBox.className = "timer-box t-green";
+            else if (totalTimeLeft > 20 * 60) tBox.className = "timer-box t-yellow";
+            else if (totalTimeLeft > 5 * 60) tBox.className = "timer-box t-black";
+            else tBox.className = "timer-box t-red";
+
+            let qMin = Math.floor(qTimeLeft / 60);
+            let qSec = qTimeLeft % 60;
+            let qBox = document.getElementById('q-timer');
+            qBox.innerText = `${qMin.toString().padStart(2, '0')}:${qSec.toString().padStart(2, '0')}`;
+            
+            if (qTimeLeft > (qTimeTotal / 2)) qBox.className = "timer-box t-green";
+            else if (qTimeLeft > 20) qBox.className = "timer-box t-yellow";
+            else if (qTimeLeft > 0) qBox.className = "timer-box t-black";
+            else qBox.className = "timer-box t-red"; 
+        }
+
+        function loadScenario(index) {
+            if(index >= scenarios.length) {
+                processFinalDownload();
+                return;
+            }
+
+            currentScenario = scenarios[index];
+            
+            // Reset Question Timer
+            qTimeLeft = qTimeTotal;
+            updateTimerDisplays();
+
+            document.getElementById('current-question-num').innerText = `Question ${index + 1} / ${scenarios.length}`;
+            document.getElementById('diff-badge').innerText = currentScenario.diff;
+            document.getElementById('eng-desc').innerHTML = currentScenario.eng;
+            document.getElementById('sin-desc').innerHTML = currentScenario.sin;
+
+            // Clear all queues
+            ['queue-new', 'queue-ready', 'queue-running', 'queue-blocked', 'queue-terminated'].forEach(id => {
+                const box = document.getElementById(id);
+                Array.from(box.querySelectorAll('.process-node')).forEach(el => el.remove());
+            });
+
+            // Recreate New queue title if needed
+            if(!document.getElementById('queue-new').querySelector('.section-title')) {
+                document.getElementById('queue-new').innerHTML = '<div class="section-title">New (Pool)</div>';
+            }
+
+            // Populate processes
+            currentScenario.processes.forEach(proc => {
+                const el = document.createElement('div');
+                el.className = 'process-node';
+                el.id = proc.id;
+                el.draggable = true;
+                el.ondragstart = drag;
+                el.innerHTML = `<div class="process-id">${proc.id}</div><div class="process-desc">${proc.name}</div>`;
+                
+                if(proc.start === 'queue-running') el.classList.add('p-running');
+                
+                document.getElementById(proc.start).appendChild(el);
+            });
+        }
+
+        // Drag and Drop Logic
+        function allowDrop(ev) { ev.preventDefault(); const dz = ev.target.closest('.state-box, .sidebar'); if(dz) dz.classList.add('drag-over'); }
+        function dragLeave(ev) { const dz = ev.target.closest('.state-box, .sidebar'); if(dz) dz.classList.remove('drag-over'); }
+        function drag(ev) { ev.dataTransfer.setData("text", ev.target.id); }
+        function drop(ev) {
+            ev.preventDefault();
+            const data = ev.dataTransfer.getData("text");
+            const draggedEl = document.getElementById(data);
+            const dropZone = ev.target.closest('.state-box, .sidebar');
+            
+            document.querySelectorAll('.state-box, .sidebar').forEach(b => b.classList.remove('drag-over'));
+
+            if (dropZone && draggedEl) {
+                if (dropZone.id === 'queue-running' && dropZone.querySelectorAll('.process-node').length >= 1) {
+                    showNotification("CPU (Running State) can only execute one process at a time!", "error");
+                    return;
+                }
+                
+                dropZone.appendChild(draggedEl);
+                if(dropZone.id === 'queue-running') draggedEl.classList.add('p-running');
+                else draggedEl.classList.remove('p-running');
+            }
+        }
+
+        // Submit & Evaluation
+        function submitOSStates() {
+            let isCorrect = true;
+
+            for (const [procId, expectedQueueId] of Object.entries(currentScenario.expected)) {
+                const queue = document.getElementById(expectedQueueId);
+                const proc = document.getElementById(procId);
+                if (!queue || !proc || !queue.contains(proc)) {
+                    isCorrect = false;
+                    break;
+                }
+            }
+
+            if (isCorrect) {
+                // Log Success for JSON
+                studentAnswers.push({
+                    scenarioId: currentScenario.id,
+                    difficulty: currentScenario.diff,
+                    status: "Correct",
+                    timeTakenSeconds: qTimeTotal - qTimeLeft
+                });
+
+                showNotification("Correct! Arrangement verified.", "success");
+                setTimeout(() => {
+                    currentIdx++;
+                    loadScenario(currentIdx);
+                }, 1500); 
+            } else {
+                document.getElementById('confirm-modal').style.display = 'flex';
+            }
+        }
+
+        function showNotification(msg, type) {
+            const notif = document.getElementById('notification-area');
+            notif.innerText = msg;
+            notif.className = `notification notify-${type}`;
+            notif.style.display = 'block';
+            setTimeout(() => notif.style.display = 'none', 3000);
+        }
+
+        function closeModal() {
+            document.getElementById('confirm-modal').style.display = 'none';
+        }
+
+        function skipToNext() {
+            // Log Skipped/Incorrect for JSON
+            studentAnswers.push({
+                scenarioId: currentScenario.id,
+                difficulty: currentScenario.diff,
+                status: "Skipped/Incorrect",
+                timeTakenSeconds: qTimeTotal - qTimeLeft
+            });
+
+            closeModal();
+            currentIdx++;
+            loadScenario(currentIdx);
+        }
+
+        // --- FINAL DOWNLOAD PROCESS ---
+        function processFinalDownload() {
+            clearInterval(globalTimerInterval);
+            
+            // UI Switches
+            document.getElementById('app-workspace').classList.add('hidden');
+            document.getElementById('main-header').classList.add('hidden');
+            document.getElementById('final-screen').style.display = 'flex';
+            document.getElementById('downloading-state').classList.remove('hidden');
+            document.getElementById('success-state').classList.add('hidden');
+
+            // Populate Info for Success Screen
+            document.getElementById('user-info-display').innerHTML = 
+                `<strong>Student Name:</strong> ${userName} <br> 
+                 <strong>Academic Year:</strong> ${userYear} <br> 
+                 <strong>Enrolled Batch:</strong> ${userBatch}`;
+
+            // 1. Build JSON Payload
+            const finalDataPayload = {
+                examContext: "ROOT_ict OS Kernel Process State Simulator",
+                studentDetails: {
+                    fullName: userName,
+                    academicYear: userYear,
+                    batch: userBatch
+                },
+                timestamp: new Date().toISOString(),
+                totalExamTimeUsedSeconds: (60 * 60) - totalTimeLeft,
+                answersLog: studentAnswers
+            };
+
+            // 2. Encode to JSON File
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(finalDataPayload, null, 4));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            
+            // Safe File Name (Removes spaces and special chars)
+            let safeName = userName.replace(/[^a-zA-Z0-9]/g, "_");
+            let safeBatch = userBatch.replace(/[^a-zA-Z0-9]/g, "_");
+            downloadAnchorNode.setAttribute("download", `ROOT_ICT_Kernel_Answers_${safeName}_${safeBatch}.json`);
+
+            // 3. Simulate "Compiling" Delay, then Download & Show Success
+            setTimeout(() => {
+                document.body.appendChild(downloadAnchorNode);
+                downloadAnchorNode.click();
+                downloadAnchorNode.remove();
+                
+                document.getElementById('downloading-state').classList.add('hidden');
+                document.getElementById('success-state').classList.remove('hidden');
+            }, 3000); // 3 seconds loading animation
+        }
+
+    </script>
+</body>
+</html>
